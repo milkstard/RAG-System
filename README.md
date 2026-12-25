@@ -1,1 +1,66 @@
 # RAG-System
+
+Fully local Retrieval-Augmented Generation: **Ollama** (`gemma4` for answers, `embeddinggemma` for
+embeddings) + **ChromaDB**. Ingests PDF, Markdown/text, DOCX and HTML (files, folders or URLs).
+Answers cite their sources. Use it from a CLI or a REST API.
+
+## Setup
+1. Install [Ollama](https://ollama.com/download), then:
+   ```
+   ollama pull gemma4
+   ollama pull embeddinggemma
+   ```
+2. Install the project:
+   ```
+   python -m venv .venv
+   .venv\Scripts\activate
+   pip install -e ".[dev]"
+   copy .env.example .env   # optional; all settings use the RAG_ prefix
+   ```
+3. Check everything: `rag doctor`
+
+## Project structure
+| File | Usage |
+|---|---|
+| `pyproject.toml` | Dependencies, `rag` command and tool config |
+| `.env.example` | Template of all settings (copy to `.env`) |
+| `data/docs/sample.md` | Sample document to try ingesting |
+| `data/chroma/` | ChromaDB storage (created on first use, gitignored) |
+| `src/rag/config.py` | Settings (models, chunk size, top-k) from env |
+| `src/rag/loaders.py` | Reads PDF, MD/TXT, DOCX, HTML and URLs |
+| `src/rag/chunking.py` | Splits text into overlapping chunks with stable IDs |
+| `src/rag/embeddings.py` | Turns text into vectors via Ollama (embeddinggemma) |
+| `src/rag/llm.py` | Chats with the Ollama model (gemma4) and checks Ollama health |
+| `src/rag/store.py` | ChromaDB wrapper (save, search, delete, list) |
+| `src/rag/ingest.py` | Pipeline: load, chunk, embed, store |
+| `src/rag/retrieve.py` | Finds the most relevant chunks for a question |
+| `src/rag/generate.py` | Builds the prompt and returns an answer with citations |
+| `src/rag/services.py` | Builds the store, embedder and LLM from settings |
+| `src/rag/cli.py` | `rag` terminal commands |
+| `src/rag/api.py` | FastAPI REST endpoints |
+| `tests/conftest.py` | Fake embedder and LLM, temp database |
+| `tests/test_*.py` | Tests for chunking, loaders, pipeline and API |
+
+## CLI
+```
+rag ingest data/docs https://example.com/page
+rag query "What does this project use for embeddings?" --show-context
+rag chat
+rag sources | rag delete <source> | rag reset --yes
+rag serve --port 8000
+```
+Re-ingesting unchanged files is skipped; changed files replace their old chunks.
+Switching `RAG_EMBED_MODEL` requires `rag reset --yes` and a re-ingest.
+
+## REST API (`rag serve`, docs at http://localhost:8000/docs)
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Ollama + model status, chunk count |
+| POST | `/ingest` | multipart upload (`files`) |
+| POST | `/ingest/urls` | JSON `{"urls": [...]}` |
+| POST | `/query[?stream=true]` | `{"question", "k"?, "source"?}` → answer + sources (SSE if streaming) |
+| GET | `/sources` | chunks per source |
+| DELETE | `/sources/{source}` | remove a source |
+
+## Tests
+`pytest` (uses fake embedder/LLM, no Ollama needed) and `ruff check src tests`.

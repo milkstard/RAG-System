@@ -1,0 +1,101 @@
+import re
+import shutil
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+from . import services
+from .config import get_settings
+from .generate import answer, answer_stream
+from .ingest import ingest as run_ingest
+from .llm import check_ollama
+from .retrieve import retrieve
+
+app = FastAPI(title="RAG System")
+
+
+# Parameterless wrappers: FastAPI would otherwise treat the Settings argument as a request body.
+def get_store():
+    return services.get_store()
+
+
+def get_embedder():
+    return services.get_embedder()
+
+
+def get_llm():
+    return services.get_llm()
+
+DOCS_DIR = Path("data/docs")
+
+
+class QueryRequest(BaseModel):
+    question: str
+    k: int | None = None
+    source: str | None = None
+
+
+class IngestRequest(BaseModel):
+    urls: list[str]
+
+
+@app.get("/health")
+def health(store=Depends(get_store)):
+    s = get_settings()
+    problems = check_ollama(s.ollama_host, [s.llm_model, s.embed_model])
+    return {"ok": not problems, "problems": problems, "chunks": store.count()}
+
+
+def _report(r):
+    return {"sources_added": r.sources_added, "sources_skipped": r.sources_skipped,
+            "chunks_added": r.chunks_added, "errors": r.errors}
+
+
+@app.post("/ingest")
+def ingest_endpoint(files: list[UploadFile] = File(...),
+                    store=Depends(get_store), emb=Depends(get_embedder)):
+    s = get_settings()
+    targets: list[str] = []
+    DOCS_DIR.mkdir(parents=True, exist_ok=True)
+    for f in files:
+        name = re.sub(r"[^\w.\- ]", "_", Path(f.filename or "upload").name)
+        dest = DOCS_DIR / name
+        with dest.open("wb") as out:
+            shutil.copyfileobj(f.file, out)
+        targets.append(str(dest))
+    if not targets:
+        raise HTTPException(400, "Provide at least one file")
+    return _report(run_ingest(targets, store, emb, s.chunk_size, s.chunk_overlap))
+
+
+@app.post("/ingest/urls")
+def ingest_urls(body: IngestRequest, store=Depends(get_store), emb=Depends(get_embedder)):
+    s = get_settings()
+    return _report(run_ingest(body.urls, store, emb, s.chunk_size, s.chunk_overlap))
+
+
+@app.post("/query")
+def query_endpoint(req: QueryRequest, stream: bool = False, store=Depends(get_store),
+                   emb=Depends(get_embedder), llm=Depends(get_llm)):
+    s = get_settings()
+    hits = retrieve(req.question, store, emb, req.k or s.top_k, s.min_score, req.source)
+    if stream:
+        def gen():
+            for tok in answer_stream(req.question, hits, llm):
+                yield f"data: {tok}\n\n"
+        return StreamingResponse(gen(), media_type="text/event-stream")
+    a = answer(req.question, hits, llm)
+    return {"answer": a.text, "sources": a.sources}
+
+
+@app.get("/sources")
+def list_sources(store=Depends(get_store)):
+    return store.list_sources()
+
+
+@app.delete("/sources/{source}")
+def delete_source(source: str, store=Depends(get_store)):
+    store.delete_source(source)
+    return {"deleted": source}

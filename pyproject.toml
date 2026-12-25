@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rag-system"
+version = "0.1.0"
+description = "Local RAG system using Ollama and ChromaDB"
+requires-python = ">=3.10"
+dependencies = [
+  "chromadb",
+  "ollama",
+  "pypdf",
+  "python-docx",
+  "beautifulsoup4",
+  "httpx",
+  "typer",
+  "rich",
+  "fastapi",
+  "uvicorn[standard]",
+  "pydantic-settings",
+  "python-multipart",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[project.scripts]
+rag = "rag.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+extend-per-file-ignores = {}
+flake8-bugbear.extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "typer.Argument", "typer.Option"]
