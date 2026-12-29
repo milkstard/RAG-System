@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import json
 import sys
+from datetime import datetime
+from pathlib import Path
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
 from .config import get_settings
+from .evaluate import load_dataset, run_eval
 from .generate import answer_stream, build_sources
 from .ingest import ingest as run_ingest
-from .llm import check_ollama
+from .llm import OllamaLLM, check_ollama
 from .retrieve import retrieve
 from .services import get_embedder, get_llm, get_store
 
@@ -63,6 +67,75 @@ def query(question: str, k: int = typer.Option(None, "--k"),
           show_context: bool = typer.Option(False, "--show-context")):
     """Ask a question."""
     _ask(question, k, source, show_context)
+
+
+@app.command("eval")
+def eval_cmd(dataset: Path = typer.Argument(..., help="JSONL file of questions and gold answers"),
+             k: int = typer.Option(None, "--k", help="Chunks retrieved per question"),
+             source: str = typer.Option(None, "--source", help="Override the dataset's source filter"),
+             judge_model: str = typer.Option(None, "--judge-model", help="Default: the answer model"),
+             no_judge: bool = typer.Option(False, "--no-judge", help="Skip the LLM judge"),
+             out: Path = typer.Option(None, "--out", help="Results JSON path")):
+    """Evaluate retrieval and answer quality against a gold question set."""
+    s = get_settings()
+    k = k or s.top_k
+    items = load_dataset(dataset)
+    judge_llm = None if no_judge else OllamaLLM(
+        s.ollama_host, judge_model or s.llm_model, 0.0, s.num_ctx)
+
+    out = out or Path("data/eval/results") / f"{datetime.now():%Y%m%d-%H%M%S}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    partial = out.with_suffix(".partial.jsonl")
+    partial.write_text("", encoding="utf-8")
+
+    def show(r: dict) -> None:
+        with partial.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        mark = "[green]PASS[/green]" if r["passed"] else "[red]FAIL[/red]"
+        console.print(f"{mark} {r['id']} ({r['latency_s']}s) pages={r['retrieved_pages']}")
+
+    rep = run_eval(items, get_store(), get_embedder(), get_llm(), judge_llm, k, source,
+                   s.min_score, progress=show)
+    agg = rep["aggregate"]
+
+    t = Table("Section", "Score")
+    for sec, v in agg["sections"].items():
+        t.add_row(f"{sec}. {v['name']}", f"{v['score']}/{v['total']}")
+    t.add_row("[bold]Total[/bold]", f"[bold]{agg['total']['score']}/{agg['total']['of']}[/bold]")
+    console.print(t)
+
+    def pct(v):
+        return "-" if v is None else f"{v:.0%}"
+
+    m = Table("Metric", "Value")
+    for kk, v in agg["retrieval"]["hit_at_k"].items():
+        m.add_row(f"Hit@{kk}", pct(v))
+    m.add_row("MRR", f"{agg['retrieval']['mrr']:.3f}")
+    m.add_row("Correctness (judge)", "-" if agg["correctness_mean"] is None
+              else f"{agg['correctness_mean']:.2f}")
+    m.add_row("Faithful (judge)", pct(agg["faithful_rate"]))
+    m.add_row("Numeric match", pct(agg["numeric_match_rate"]))
+    m.add_row("Valid citations", pct(agg["citation_valid_rate"]))
+    m.add_row("False refusals", pct(agg["false_refusal_rate"]))
+    m.add_row("Abstained on unanswerable", pct(agg["abstention_pass_rate"]))
+    m.add_row("Mean latency", f"{agg['mean_latency_s']:.1f}s")
+    console.print(m)
+
+    for r in rep["results"]:
+        if not r["passed"]:
+            console.print(f"\n[red]FAIL {r['id']}[/red] {r['question']}\n"
+                          f"  gold: {r['gold']}\n  got:  {r['predicted']}\n"
+                          f"  gold pages {r['gold_pages']} / retrieved {r['retrieved_pages']}",
+                          markup=True, highlight=False)
+
+    rep["config"] = {
+        "llm_model": s.llm_model, "embed_model": s.embed_model, "judge_model":
+        None if no_judge else (judge_model or s.llm_model), "chunk_size": s.chunk_size,
+        "chunk_overlap": s.chunk_overlap, "top_k": k, "min_score": s.min_score,
+        "temperature": s.temperature, "dataset": str(dataset),
+    }
+    out.write_text(json.dumps(rep, indent=2, ensure_ascii=False), encoding="utf-8")
+    console.print(f"\nResults written to {out}")
 
 
 @app.command()

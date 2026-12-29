@@ -10,8 +10,11 @@ NO_ANSWER = "I don't know based on the provided documents."
 
 SYSTEM_PROMPT = (
     "You answer questions using ONLY the numbered context blocks provided. "
-    "Cite the blocks you use like [1], [2]. If the context does not contain the answer, "
-    f"reply exactly: {NO_ANSWER}"
+    "Cite the blocks you use like [1], [2], using only block numbers that appear in the context. "
+    "Answer completely: include every relevant number, percentage and dollar figure from the "
+    "context, and for 'why' or 'how' questions give the reasoning together with its supporting "
+    "numbers. Do not add anything the context does not say. "
+    f"If the context does not contain the answer, reply exactly: {NO_ANSWER}"
 )
 
 

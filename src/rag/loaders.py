@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -23,15 +24,20 @@ def _hash(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _load_pdf(path: Path, raw: bytes) -> list[Document]:
-    from pypdf import PdfReader
+def normalize_text(text: str) -> str:
+    """NFKC: map look-alike characters (math italic 𝐴, ligatures ﬁ, superscripts) to plain ones."""
+    return unicodedata.normalize("NFKC", text)
 
-    reader = PdfReader(str(path))
+
+def _load_pdf(path: Path, raw: bytes) -> list[Document]:
+    import pymupdf
+
     docs = []
-    for i, page in enumerate(reader.pages, start=1):
-        text = (page.extract_text() or "").strip()
-        if text:
-            docs.append(Document(text, {"page": i}))
+    with pymupdf.open(stream=raw, filetype="pdf") as pdf:
+        for i, page in enumerate(pdf, start=1):
+            text = normalize_text(page.get_text()).strip()
+            if text:
+                docs.append(Document(text, {"page": i}))
     return docs
 
 

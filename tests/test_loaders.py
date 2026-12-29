@@ -26,3 +26,10 @@ def test_docx(tmp_path):
     doc.save(f)
     (d,) = load_path(f)
     assert "Paragraph one" in d.text
+
+
+def test_normalize_text_maps_math_letters_and_ligatures():
+    from rag.loaders import normalize_text
+
+    assert normalize_text("\U0001d464 = \U0001d434 \u2212 \U0001d435") == "w = A \u2212 B"
+    assert normalize_text("\ufb01nal") == "final"

@@ -27,7 +27,7 @@ Answers cite their sources. Use it from a CLI or a REST API.
 | `data/docs/sample.md` | Sample document to try ingesting |
 | `data/chroma/` | ChromaDB storage (created on first use, gitignored) |
 | `src/rag/config.py` | Settings (models, chunk size, top-k) from env |
-| `src/rag/loaders.py` | Reads PDF, MD/TXT, DOCX, HTML and URLs |
+| `src/rag/loaders.py` | Reads PDF (PyMuPDF), MD/TXT, DOCX, HTML and URLs |
 | `src/rag/chunking.py` | Splits text into overlapping chunks with stable IDs |
 | `src/rag/embeddings.py` | Turns text into vectors via Ollama (embeddinggemma) |
 | `src/rag/llm.py` | Chats with the Ollama model (gemma4) and checks Ollama health |
@@ -38,6 +38,8 @@ Answers cite their sources. Use it from a CLI or a REST API.
 | `src/rag/services.py` | Builds the store, embedder and LLM from settings |
 | `src/rag/cli.py` | `rag` terminal commands |
 | `src/rag/api.py` | FastAPI REST endpoints |
+| `src/rag/evaluate.py` | Retrieval and answer quality metrics (`rag eval`) |
+| `data/eval/` | Gold questions (`stock_trader_qa.jsonl`, readable copy in `.md`); results go to `results/` |
 | `tests/conftest.py` | Fake embedder and LLM, temp database |
 | `tests/test_*.py` | Tests for chunking, loaders, pipeline and API |
 
@@ -61,6 +63,17 @@ Switching `RAG_EMBED_MODEL` requires `rag reset --yes` and a re-ingest.
 | POST | `/query[?stream=true]` | `{"question", "k"?, "source"?}` → answer + sources (SSE if streaming) |
 | GET | `/sources` | chunks per source |
 | DELETE | `/sources/{source}` | remove a source |
+
+## Evaluation
+```
+rag ingest data/docs/how-to-earn-stock-trader.pdf
+rag eval data/eval/stock_trader_qa.jsonl            # add --k 8, --no-judge, --judge-model ...
+```
+Dataset rows: `{"id","section","question","answer","pages":[..],"answerable","source"}`.
+Reports Hit@k and MRR by page, judge correctness and faithfulness (local model, temperature 0),
+number match, citation validity and abstention on unanswerable questions, plus a /20 score sheet
+(pass = correct and cites a chunk from a gold page; for unanswerable, the exact refusal string).
+Full results JSON with a config snapshot is saved to `data/eval/results/` for comparing runs.
 
 ## Tests
 `pytest` (uses fake embedder/LLM, no Ollama needed) and `ruff check src tests`.

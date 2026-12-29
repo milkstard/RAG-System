@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     embed_model: str = "embeddinggemma"
     chroma_path: str = "data/chroma"
     collection: str = "documents"
-    chunk_size: int = 1000
+    chunk_size: int = 800
     chunk_overlap: int = 150
     top_k: int = 5
     min_score: float = 0.0
