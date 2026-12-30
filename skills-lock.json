@@ -6,6 +6,12 @@
       "sourceType": "github",
       "skillPath": ".claude/skills/jinja2/SKILL.md",
       "computedHash": "ca65857db644419ab151d536ac2b63c051e7f62361296bbc1ae2d8ef7146188e"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "c0a42a031832ef356aa550855ab608eb36f919d0e6460bbca6958f516b022424"
     }
   }
 }
