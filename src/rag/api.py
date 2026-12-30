@@ -1,5 +1,6 @@
 import re
 import shutil
+import time
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
@@ -80,14 +81,18 @@ def ingest_urls(body: IngestRequest, store=Depends(get_store), emb=Depends(get_e
 def query_endpoint(req: QueryRequest, stream: bool = False, store=Depends(get_store),
                    emb=Depends(get_embedder), llm=Depends(get_llm)):
     s = get_settings()
+    t0 = time.perf_counter()
     hits = retrieve(req.question, store, emb, req.k or s.top_k, s.min_score, req.source)
+    t1 = time.perf_counter()
     if stream:
         def gen():
             for tok in answer_stream(req.question, hits, llm):
                 yield f"data: {tok}\n\n"
         return StreamingResponse(gen(), media_type="text/event-stream")
     a = answer(req.question, hits, llm)
-    return {"answer": a.text, "sources": a.sources}
+    t2 = time.perf_counter()
+    return {"answer": a.text, "sources": a.sources,
+            "timings": {"retrieval_s": round(t1 - t0, 2), "generation_s": round(t2 - t1, 2)}}
 
 
 @app.get("/sources")

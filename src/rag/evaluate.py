@@ -175,6 +175,9 @@ def aggregate(results: list[dict], items: list[EvalItem], ks: list[int]) -> dict
         "false_refusal_rate": sum(r["abstained"] for r in ans) / n,
         "abstention_pass_rate": (sum(r["abstained"] for r in unans) / len(unans)) if unans else None,
         "mean_latency_s": sum(r["latency_s"] for r in results) / (len(results) or 1),
+        "mean_retrieval_s": sum(r["retrieval_s"] for r in results) / (len(results) or 1),
+        "mean_generation_s": sum(r["generation_s"] for r in results) / (len(results) or 1),
+        "mean_judge_s": sum(r["judge_s"] for r in results) / (len(results) or 1),
     }
 
 
@@ -186,13 +189,15 @@ def run_eval(items: list[EvalItem], store: VectorStore, embedder: Embedder, llm:
     for item in items:
         t0 = time.perf_counter()
         hits = retrieve(item.question, store, embedder, k, min_score, source or item.source)
+        t1 = time.perf_counter()
         ans = answer(item.question, hits, llm)
-        latency = time.perf_counter() - t0
+        t2 = time.perf_counter()
         r: dict = {
             "id": item.id, "section": item.section, "question": item.question,
             "gold": item.answer, "gold_pages": item.pages, "predicted": ans.text,
             "retrieved_pages": [h.metadata.get("page") for h in hits],
-            "latency_s": round(latency, 2),
+            "retrieval_s": round(t1 - t0, 2), "generation_s": round(t2 - t1, 2),
+            "judge_s": 0.0, "latency_s": round(t2 - t0, 2),
             "abstained": is_abstention(ans.text),
             "numeric_match": numeric_match(item.answer, ans.text) if item.answerable else None,
             "citation": citation_check(ans.text, hits, item.pages),
@@ -207,6 +212,8 @@ def run_eval(items: list[EvalItem], store: VectorStore, embedder: Embedder, llm:
             r.update(correctness=j["correctness"], faithful=j["faithful"], judge_reason=j["reason"])
         elif judge_llm and item.answerable:
             r.update(correctness=0.0, faithful=True, judge_reason="false refusal")
+        if judge_llm and item.answerable:
+            r["judge_s"] = round(time.perf_counter() - t2, 2)
         r["passed"] = _passed(item, r)
         results.append(r)
         if progress:

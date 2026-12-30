@@ -20,6 +20,7 @@ def test_ingest_query_delete(store, embedder, llm, tmp_path, monkeypatch):
         r = c.post("/query", json={"question": "rockets orbit"})
         assert r.json()["answer"] == "fake answer [1]"
         assert r.json()["sources"][0]["source"] == "n.txt"
+        assert set(r.json()["timings"]) == {"retrieval_s", "generation_s"}
         r = c.post("/query?stream=true", json={"question": "rockets"})
         assert "data: fake " in r.text
         assert c.get("/sources").json() == {"n.txt": 1}

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -29,13 +30,24 @@ console = Console()
 def _ask(question: str, k: int | None, source: str | None, show_context: bool) -> None:
     s = get_settings()
     store, emb, llm = get_store(), get_embedder(), get_llm()
+    t0 = time.perf_counter()
     hits = retrieve(question, store, emb, k or s.top_k, s.min_score, source)
+    t_retrieval = time.perf_counter() - t0
+    console.print(f"[dim]Retrieval done   {t_retrieval:.1f}s ({len(hits)} chunks)[/dim]")
     if show_context:
         for i, h in enumerate(hits, 1):
             console.print(f"[dim][{i}] {h.metadata.get('source')} ({h.score:.3f})\n{h.text}\n[/dim]")
+    console.print("[dim]Waiting for the LLM...[/dim]")
+    t1 = time.perf_counter()
+    first = True
     for token in answer_stream(question, hits, llm):
+        if first:
+            console.print(f"[dim]LLM first token  {time.perf_counter() - t1:.1f}s[/dim]")
+            first = False
         console.print(token, end="", markup=False, highlight=False)
     console.print()
+    console.print(f"[dim]LLM done         {time.perf_counter() - t1:.1f}s "
+                  f"(total {time.perf_counter() - t0:.1f}s)[/dim]")
     if hits:
         t = Table("#", "Source", "Page", "Score")
         for src in build_sources(hits):
@@ -92,7 +104,9 @@ def eval_cmd(dataset: Path = typer.Argument(..., help="JSONL file of questions a
         with partial.open("a", encoding="utf-8") as f:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
         mark = "[green]PASS[/green]" if r["passed"] else "[red]FAIL[/red]"
-        console.print(f"{mark} {r['id']} ({r['latency_s']}s) pages={r['retrieved_pages']}")
+        console.print(
+            f"{mark} {r['id']} retrieval {r['retrieval_s']}s | LLM {r['generation_s']}s | "
+            f"judge {r['judge_s']}s | pages={r['retrieved_pages']}")
 
     rep = run_eval(items, get_store(), get_embedder(), get_llm(), judge_llm, k, source,
                    s.min_score, progress=show)
@@ -107,6 +121,16 @@ def eval_cmd(dataset: Path = typer.Argument(..., help="JSONL file of questions a
     def pct(v):
         return "-" if v is None else f"{v:.0%}"
 
+    tt = Table("Q", "Section", "Result", "Retrieval (s)", "LLM (s)", "Judge (s)", "Total (s)")
+    for r in rep["results"]:
+        tt.add_row(r["id"], r["section"], "PASS" if r["passed"] else "FAIL",
+                   f"{r['retrieval_s']:.2f}", f"{r['generation_s']:.1f}", f"{r['judge_s']:.1f}",
+                   f"{r['retrieval_s'] + r['generation_s'] + r['judge_s']:.1f}")
+    tt.add_row("[bold]Mean[/bold]", "", "", f"{agg['mean_retrieval_s']:.2f}",
+               f"{agg['mean_generation_s']:.1f}", f"{agg['mean_judge_s']:.1f}",
+               f"{agg['mean_retrieval_s'] + agg['mean_generation_s'] + agg['mean_judge_s']:.1f}")
+    console.print(tt)
+
     m = Table("Metric", "Value")
     for kk, v in agg["retrieval"]["hit_at_k"].items():
         m.add_row(f"Hit@{kk}", pct(v))
@@ -118,7 +142,6 @@ def eval_cmd(dataset: Path = typer.Argument(..., help="JSONL file of questions a
     m.add_row("Valid citations", pct(agg["citation_valid_rate"]))
     m.add_row("False refusals", pct(agg["false_refusal_rate"]))
     m.add_row("Abstained on unanswerable", pct(agg["abstention_pass_rate"]))
-    m.add_row("Mean latency", f"{agg['mean_latency_s']:.1f}s")
     console.print(m)
 
     for r in rep["results"]:
