@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "name": "python-expert",
+  "owner": "dobachi",
+  "repo": "claude-skills-marketplace",
+  "path": "plugins/python-expert/skills/python-expert",
+  "branch": "master",
+  "sha": "969361bddfa2823daa578293f1d2372683a8344a",
+  "source": "manual"
+}
