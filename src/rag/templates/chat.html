@@ -3,20 +3,107 @@
 {% block title %}Chat | RAG System{% endblock %}
 
 {% block content %}
-<header class="header">
-  <h1>RAG System</h1>
-  <span class="model">{{ llm_model }}</span>
-</header>
+<div id="app" class="app" data-view="chat"
+     data-query-url="{{ url_for('query_endpoint') }}"
+     data-model="{{ llm_model }}" data-local="{{ 'true' if local else '' }}"
+     data-no-answer="{{ no_answer }}">
+  <a class="skip" href="#question">Skip to Question</a>
 
-<main id="messages" class="messages" aria-live="polite">
-  <p id="empty" class="empty">Ask a question about your ingested documents.</p>
-</main>
+  <header class="topbar phone">
+    <h1 class="brand" translate="no">RAG System</h1>
+    <button type="button" class="btn new-chat">New Chat</button>
+  </header>
+  <nav class="tabs phone" aria-label="Sections">
+    <button type="button" id="tab-chat" class="tab" aria-pressed="true">Chat</button>
+    <button type="button" id="tab-docs" class="tab" aria-pressed="false">Documents (<span id="doc-count">0</span>)</button>
+  </nav>
 
-<form id="chat-form" class="composer" data-query-url="{{ url_for('query_endpoint') }}">
-  <textarea id="question" rows="1" placeholder="Ask a question" aria-label="Question"
-            required autofocus></textarea>
-  <button id="send" type="submit">Send</button>
-</form>
+  <div id="alert" class="alert" role="alert" hidden></div>
+
+  <div class="columns">
+    <aside class="index" aria-labelledby="docs-title">
+      <h1 class="wide brand" translate="no">RAG System</h1>
+      <h2 id="docs-title" class="label">Documents</h2>
+      <ul id="docs" class="docs"></ul>
+      <p id="no-docs" class="no-docs" hidden>Nothing added yet.</p>
+      <div class="add">
+        <label class="ink upload">Upload Files<input class="file" type="file" name="files" multiple accept=".pdf,.docx,.md,.txt,.html,.htm"></label>
+        <form id="url-form" class="url-form">
+          <input id="url" type="url" name="url" required autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" aria-label="Web page address" placeholder="https://…">
+          <button type="submit" class="btn">Add Link</button>
+        </form>
+        <p class="note">PDF, Word, Markdown, text or HTML.<span class="wide"> You can also drop files anywhere on this page.</span></p>
+      </div>
+    </aside>
+
+    <main class="chat">
+      <div class="chat-bar wide">
+        <span id="model-line" class="muted" translate="no">{{ llm_model }}{% if local %}, on this computer{% endif %}</span>
+        <button type="button" class="btn new-chat">New Chat</button>
+      </div>
+      <div id="scroller" class="scroller">
+        <div class="thread">
+          <section id="start" class="start" hidden>
+            <h2>Ask Your Documents a Question</h2>
+            <div class="samples">
+              <p class="muted">Try one of these</p>
+              <button type="button" class="btn row sample">What are the main findings?</button>
+              <button type="button" class="btn row sample">What are the most important numbers?</button>
+              <button type="button" class="btn row sample">What conclusions does it reach?</button>
+            </div>
+          </section>
+          <section id="add-first" class="start" hidden>
+            <h2>Add a Document, Then Ask About It</h2>
+            <p>Answers come only from what you add, and each one shows the passage it came from.</p>
+            <label class="ink upload">Upload Files<input class="file" type="file" name="files" multiple accept=".pdf,.docx,.md,.txt,.html,.htm"></label>
+          </section>
+          <div id="messages" class="messages"></div>
+        </div>
+      </div>
+      <p id="announce" class="sr-only" role="status"></p>
+
+      <form id="chat-form" class="composer">
+        <div class="field">
+          <textarea id="question" name="question" rows="1" autocomplete="off" enterkeyhint="send" aria-label="Question" placeholder="Ask a question…"></textarea>
+          <button type="button" id="stop" class="btn stop" hidden>Stop</button>
+          <button type="submit" id="send" class="ink send">Ask</button>
+        </div>
+        <div class="composer-foot">
+          <label class="scope">Search in
+            <select id="scope" name="source"><option value="">all documents</option></select>
+          </label>
+          <span class="wide">Follow-up questions use this chat.</span>
+        </div>
+      </form>
+    </main>
+
+    <div id="scrim" class="scrim" aria-hidden="true"></div>
+    <section id="view" class="view" aria-labelledby="view-title">
+      <div id="handle" class="handle">
+        <div class="grip phone" aria-hidden="true"><span></span></div>
+        <div class="view-bar">
+          <h2 id="view-title" class="clamp" dir="auto" translate="no">Source</h2>
+          <div id="pager" class="pager" hidden>
+            <button type="button" id="prev" class="btn icon" aria-label="Previous page"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg></button>
+            <span id="page-label" aria-live="polite"></span>
+            <button type="button" id="next" class="btn icon" aria-label="Next page"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5"/></svg></button>
+          </div>
+          <button type="button" id="close" class="btn over">Close</button>
+        </div>
+      </div>
+      <p id="view-quote" class="view-quote phone" hidden><mark></mark></p>
+      <div id="page" class="page" tabindex="0" role="region" aria-label="Page, scrollable">
+        <p class="page-hint">Sources open here, next to the answer.</p>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status">
+    <span>Removed <span id="removed" dir="auto" translate="no"></span></span>
+    <button type="button" id="undo" class="btn">Undo</button>
+  </div>
+  <div id="drop" class="drop" aria-hidden="true">Drop files to add them</div>
+</div>
 {% endblock %}
 
 {% block scripts %}

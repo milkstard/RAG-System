@@ -9,7 +9,7 @@ description = "Local RAG system using Ollama and ChromaDB"
 requires-python = ">=3.10"
 dependencies = [
   "chromadb",
-  "ollama",
+  "ollama>=0.5",
   "pymupdf",
   "python-docx",
   "beautifulsoup4",

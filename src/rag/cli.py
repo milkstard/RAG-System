@@ -15,6 +15,7 @@ from .evaluate import load_dataset, run_eval
 from .generate import answer_stream, build_sources
 from .ingest import ingest as run_ingest
 from .llm import OllamaLLM, check_ollama
+from .memory import Message, standalone_question
 from .retrieve import retrieve
 from .services import get_embedder, get_llm, get_store
 
@@ -27,9 +28,15 @@ app = typer.Typer(help="Local RAG system (Ollama + ChromaDB)", no_args_is_help=T
 console = Console()
 
 
-def _ask(question: str, k: int | None, source: str | None, show_context: bool) -> None:
+def _ask(question: str, k: int | None, source: str | None, show_context: bool,
+         history: list[Message] | None = None) -> str:
+    """Print the answer to `question` and return its text."""
     s = get_settings()
     store, emb, llm = get_store(), get_embedder(), get_llm()
+    rewritten = standalone_question(question, history or [], llm)
+    if rewritten != question:
+        console.print(f"Searched for: {rewritten}", style="dim", markup=False, highlight=False)
+        question = rewritten
     t0 = time.perf_counter()
     hits = retrieve(question, store, emb, k or s.top_k, s.min_score, source)
     t_retrieval = time.perf_counter() - t0
@@ -40,7 +47,9 @@ def _ask(question: str, k: int | None, source: str | None, show_context: bool) -
     console.print("[dim]Waiting for the LLM...[/dim]")
     t1 = time.perf_counter()
     first = True
+    tokens: list[str] = []
     for token in answer_stream(question, hits, llm):
+        tokens.append(token)
         if first:
             console.print(f"[dim]LLM first token  {time.perf_counter() - t1:.1f}s[/dim]")
             first = False
@@ -53,6 +62,7 @@ def _ask(question: str, k: int | None, source: str | None, show_context: bool) -
         for src in build_sources(hits):
             t.add_row(str(src["n"]), str(src["source"]), str(src["page"] or "-"), str(src["score"]))
         console.print(t)
+    return "".join(tokens)
 
 
 @app.command()
@@ -164,6 +174,7 @@ def eval_cmd(dataset: Path = typer.Argument(..., help="JSONL file of questions a
 @app.command()
 def chat():
     """Interactive Q&A (empty line or Ctrl+C to quit)."""
+    history: list[Message] = []
     while True:
         try:
             q = console.input("[bold cyan]you>[/] ").strip()
@@ -171,7 +182,8 @@ def chat():
             break
         if not q:
             break
-        _ask(q, None, None, False)
+        reply = _ask(q, None, None, False, history)
+        history += [Message(role="user", content=q), Message(role="assistant", content=reply)]
 
 
 @app.command()

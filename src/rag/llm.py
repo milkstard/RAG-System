@@ -9,7 +9,7 @@ import ollama
 class LLM(Protocol):
     model: str
 
-    def chat(self, messages: list[dict]) -> str: ...
+    def chat(self, messages: list[dict], think: bool | None = None) -> str: ...
     def stream(self, messages: list[dict]) -> Iterator[str]: ...
 
 
@@ -19,8 +19,10 @@ class OllamaLLM:
         self.model = model
         self.options = {"temperature": temperature, "num_ctx": num_ctx}
 
-    def chat(self, messages):
-        resp = self.client.chat(model=self.model, messages=messages, options=self.options)
+    def chat(self, messages, think=None):
+        resp = self.client.chat(
+            model=self.model, messages=messages, options=self.options, think=think
+        )
         return resp["message"]["content"]
 
     def stream(self, messages):

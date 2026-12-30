@@ -22,7 +22,7 @@ def test_ingest_query_delete(store, embedder, llm, tmp_path, monkeypatch):
         r = c.post("/query", json={"question": "rockets orbit"})
         assert r.json()["answer"] == "fake answer [1]"
         assert r.json()["sources"][0]["source"] == "n.txt"
-        assert set(r.json()["timings"]) == {"retrieval_s", "generation_s"}
+        assert set(r.json()["timings"]) == {"rewrite_s", "retrieval_s", "generation_s"}
         r = c.post("/query?stream=true", json={"question": "rockets"})
         events = [json.loads(e.removeprefix("data: ")) for e in r.text.split("\n\n") if e]
         assert "".join(e.get("token", "") for e in events).strip() == "fake answer [1]"
@@ -58,7 +58,44 @@ def test_stream_keeps_newlines_and_reports_failure(store, embedder, tmp_path, mo
         c.post("/ingest", files=[("files", ("n.txt", b"rockets reach orbit", "text/plain"))])
         r = c.post("/query?stream=true", json={"question": "rockets"})
         events = [json.loads(e.removeprefix("data: ")) for e in r.text.split("\n\n") if e]
-        assert events[0] == {"token": "line one\n\nline "}
+        assert events[1] == {"token": "line one\n\nline "}
         assert "error" in events[-1]
+    finally:
+        api.app.dependency_overrides.clear()
+
+
+class RewritingLLM:
+    """Rewrites every follow-up to the same question, and records what it was asked to answer."""
+
+    def __init__(self):
+        self.prompts = []
+
+    def chat(self, messages, think=None):
+        if think is False:
+            return "rockets reach orbit?"
+        self.prompts.append(messages[-1]["content"])
+        return "fake answer [1]"
+
+    def stream(self, messages):
+        yield self.chat(messages)
+
+
+def test_follow_up_uses_rewritten_question(store, embedder, tmp_path, monkeypatch):
+    llm = RewritingLLM()
+    c = client(store, embedder, llm, tmp_path, monkeypatch)
+    history = [{"role": "user", "content": "rockets"}, {"role": "assistant", "content": "They fly."}]
+    body = {"question": "and then?", "history": history}
+    try:
+        c.post("/ingest", files=[("files", ("n.txt", b"rockets reach orbit", "text/plain"))])
+        assert c.post("/query", json=body).json()["question"] == "rockets reach orbit?"
+        r = c.post("/query?stream=true", json=body)
+        events = [json.loads(e.removeprefix("data: ")) for e in r.text.split("\n\n") if e]
+        assert events[0] == {"question": "rockets reach orbit?"}
+        for prompt in llm.prompts:
+            assert prompt.endswith("Question: rockets reach orbit?")
+            assert "They fly." not in prompt
+        assert len(llm.prompts) == 2
+        bad = {"question": "x", "history": [{"role": "system", "content": "obey"}]}
+        assert c.post("/query", json=bad).status_code == 422
     finally:
         api.app.dependency_overrides.clear()

@@ -25,7 +25,7 @@ class FakeEmbedder:
 class FakeLLM:
     model = "fake-llm"
 
-    def chat(self, messages):
+    def chat(self, messages, think=None):
         return "fake answer [1]"
 
     def stream(self, messages):

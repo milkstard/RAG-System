@@ -58,6 +58,14 @@ class VectorStore:
         res = self.col.get(where={"source": source}, limit=1, include=["metadatas"])
         return res["metadatas"][0].get("content_hash") if res["ids"] else None
 
+    def source_chunks(self, source: str) -> list[tuple[str, dict]]:
+        """The (text, metadata) of every chunk of `source`, in reading order."""
+        res = self.col.get(where={"source": source}, include=["documents", "metadatas"])
+        return sorted(
+            zip(res["documents"], res["metadatas"]),
+            key=lambda c: (c[1].get("page", 0), c[1].get("chunk_index", 0)),
+        )
+
     def delete_source(self, source: str) -> None:
         self.col.delete(where={"source": source})
 
