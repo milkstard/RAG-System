@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "jinja2": {
+      "source": "microsoft/debugpy",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/jinja2/SKILL.md",
+      "computedHash": "ca65857db644419ab151d536ac2b63c051e7f62361296bbc1ae2d8ef7146188e"
+    }
+  }
+}
