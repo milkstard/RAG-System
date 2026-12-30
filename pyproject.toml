@@ -33,7 +33,7 @@ rag = "rag.cli:app"
 where = ["src"]
 
 [tool.setuptools.package-data]
-rag = ["templates/*", "static/*"]
+rag = ["templates/*", "static/*", "static/vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

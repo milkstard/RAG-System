@@ -56,7 +56,8 @@ Re-ingesting unchanged files is skipped; changed files replace their old chunks.
 Switching `RAG_EMBED_MODEL` requires `rag reset --yes` and a re-ingest.
 
 ## Chat page
-Run `rag serve` and open http://localhost:8000/. Each question is answered on its own, and messages
+Run `rag serve` and open http://localhost:8000/. Answers stream in and are formatted from Markdown
+(`marked` and `DOMPurify`, kept in `static/vendor/`). Each question is answered on its own, and messages
 are cleared when the page is refreshed.
 
 ## REST API (`rag serve`, docs at http://localhost:8000/docs)
@@ -66,7 +67,7 @@ are cleared when the page is refreshed.
 | GET | `/health` | Ollama + model status, chunk count |
 | POST | `/ingest` | multipart upload (`files`) |
 | POST | `/ingest/urls` | JSON `{"urls": [...]}` |
-| POST | `/query[?stream=true]` | `{"question", "k"?, "source"?}` → answer + sources (SSE if streaming) |
+| POST | `/query[?stream=true]` | `{"question", "k"?, "source"?}` → answer + sources. With `stream=true`: SSE events of JSON, `{"token"}` repeated, then `{"sources"}` (or `{"error"}`) |
 | GET | `/sources` | chunks per source |
 | DELETE | `/sources/{source}` | remove a source |
 

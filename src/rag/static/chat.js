@@ -3,7 +3,31 @@ const input = document.getElementById("question");
 const send = document.getElementById("send");
 const messages = document.getElementById("messages");
 
-// Always use textContent: answers and snippets are untrusted text, not HTML.
+// Answers and snippets are untrusted text. Use textContent, except for renderMarkdown below.
+const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
+marked.use({
+  breaks: true,
+  // Show raw HTML in an answer as text instead of interpreting it.
+  renderer: { html: ({ text }) => text.replace(/[&<>]/g, (c) => escapes[c]) },
+});
+
+// No images or styles: they could make the browser call out to other servers.
+const allowed = {
+  ALLOWED_TAGS: ["p", "br", "strong", "em", "del", "code", "pre", "blockquote", "ul", "ol", "li",
+    "h1", "h2", "h3", "h4", "h5", "h6", "hr", "a", "table", "thead", "tbody", "tr", "th", "td"],
+  ALLOWED_ATTR: ["href", "start", "align"],
+};
+DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  if (node.tagName === "A") {
+    node.setAttribute("target", "_blank");
+    node.setAttribute("rel", "noopener noreferrer");
+  }
+});
+
+function renderMarkdown(node, markdown) {
+  node.innerHTML = DOMPurify.sanitize(marked.parse(markdown), allowed);
+}
+
 function element(tag, className, text = "") {
   const node = document.createElement(tag);
   node.className = className;
@@ -37,10 +61,10 @@ function sourceList(sources) {
   return details;
 }
 
-async function ask(question) {
+async function ask(question, onEvent) {
   let response;
   try {
-    response = await fetch(form.dataset.queryUrl, {
+    response = await fetch(`${form.dataset.queryUrl}?stream=true`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question }),
@@ -54,7 +78,29 @@ async function ask(question) {
       "Run `rag doctor` to check Ollama and the models.",
     );
   }
-  return response.json();
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  let complete = false;
+  let serverError = false;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const events = buffer.split("\n\n");
+      buffer = events.pop(); // the last piece may still be incomplete
+      for (const event of events) {
+        const data = JSON.parse(event.slice("data: ".length));
+        if (data.sources) complete = true;
+        if (data.error) serverError = true;
+        onEvent(data);
+      }
+    }
+  } catch (error) {
+    if (serverError) throw error;
+  }
+  if (!complete) throw new Error("The answer was cut off. Please try again.");
 }
 
 function resizeInput() {
@@ -74,17 +120,43 @@ form.addEventListener("submit", async (event) => {
   send.disabled = true;
   const reply = addMessage("assistant pending", "Thinking...");
 
+  const body = reply.querySelector(".text");
+  let answer = "";
+  let timer = 0;
+
+  // Follow new text only while the reader is already at the bottom.
+  const keepingBottom = (change) => {
+    const atBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40;
+    change();
+    if (atBottom) messages.scrollTop = messages.scrollHeight;
+  };
+  const draw = () => {
+    timer = 0;
+    keepingBottom(() => renderMarkdown(body, answer));
+  };
+
   try {
-    const { answer, sources } = await ask(question);
-    reply.className = "message assistant";
-    reply.querySelector(".text").textContent = answer;
-    if (sources.length) reply.append(sourceList(sources));
+    await ask(question, ({ token, sources, error }) => {
+      if (error) throw new Error(error);
+      if (token) {
+        answer += token;
+        reply.className = "message assistant";
+        timer ||= setTimeout(draw, 50); // redraw at most 20 times a second
+      }
+      if (sources) {
+        clearTimeout(timer);
+        draw();
+        if (sources.length) keepingBottom(() => reply.append(sourceList(sources)));
+      }
+    });
   } catch (error) {
+    clearTimeout(timer);
+    if (answer) renderMarkdown(body, answer); // keep what already arrived
+    else body.remove();
     reply.className = "message error";
-    reply.querySelector(".text").textContent = error.message;
+    keepingBottom(() => reply.append(element("div", "notice", error.message)));
   } finally {
     send.disabled = false;
-    messages.scrollTop = messages.scrollHeight;
     input.focus();
   }
 });

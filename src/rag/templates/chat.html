@@ -20,5 +20,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', path='vendor/marked.umd.js') }}"></script>
+<script src="{{ url_for('static', path='vendor/purify.min.js') }}"></script>
 <script src="{{ url_for('static', path='chat.js') }}"></script>
 {% endblock %}
