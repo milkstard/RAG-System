@@ -2,7 +2,7 @@
 
 Fully local Retrieval-Augmented Generation: **Ollama** (`gemma4` for answers, `embeddinggemma` for
 embeddings) + **ChromaDB**. Ingests PDF, Markdown/text, DOCX and HTML (files, folders or URLs).
-Answers cite their sources. Use it from a CLI or a REST API.
+Answers cite their sources. Use it from a CLI, a simple chat page or a REST API.
 
 ## Setup
 1. Install [Ollama](https://ollama.com/download), then:
@@ -37,7 +37,8 @@ Answers cite their sources. Use it from a CLI or a REST API.
 | `src/rag/generate.py` | Builds the prompt and returns an answer with citations |
 | `src/rag/services.py` | Builds the store, embedder and LLM from settings |
 | `src/rag/cli.py` | `rag` terminal commands |
-| `src/rag/api.py` | FastAPI REST endpoints |
+| `src/rag/api.py` | FastAPI REST endpoints and the chat page |
+| `src/rag/templates/`, `src/rag/static/` | Chat page: Jinja2 templates, CSS and JS |
 | `src/rag/evaluate.py` | Retrieval and answer quality metrics (`rag eval`) |
 | `data/eval/` | Gold questions (`stock_trader_qa.jsonl`, readable copy in `.md`); results go to `results/` |
 | `tests/conftest.py` | Fake embedder and LLM, temp database |
@@ -54,9 +55,14 @@ rag serve --port 8000
 Re-ingesting unchanged files is skipped; changed files replace their old chunks.
 Switching `RAG_EMBED_MODEL` requires `rag reset --yes` and a re-ingest.
 
+## Chat page
+Run `rag serve` and open http://localhost:8000/. Each question is answered on its own, and messages
+are cleared when the page is refreshed.
+
 ## REST API (`rag serve`, docs at http://localhost:8000/docs)
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/` | Chat page (HTML) |
 | GET | `/health` | Ollama + model status, chunk count |
 | POST | `/ingest` | multipart upload (`files`) |
 | POST | `/ingest/urls` | JSON `{"urls": [...]}` |

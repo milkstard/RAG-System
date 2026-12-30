@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}Chat | RAG System{% endblock %}
+
+{% block content %}
+<header class="header">
+  <h1>RAG System</h1>
+  <span class="model">{{ llm_model }}</span>
+</header>
+
+<main id="messages" class="messages" aria-live="polite">
+  <p id="empty" class="empty">Ask a question about your ingested documents.</p>
+</main>
+
+<form id="chat-form" class="composer" data-query-url="{{ url_for('query_endpoint') }}">
+  <textarea id="question" rows="1" placeholder="Ask a question" aria-label="Question"
+            required autofocus></textarea>
+  <button id="send" type="submit">Send</button>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='chat.js') }}"></script>
+{% endblock %}

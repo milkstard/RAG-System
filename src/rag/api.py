@@ -3,8 +3,11 @@ import shutil
 import time
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from jinja2 import Environment, PackageLoader, StrictUndefined
 from pydantic import BaseModel
 
 from . import services
@@ -15,6 +18,11 @@ from .llm import check_ollama
 from .retrieve import retrieve
 
 app = FastAPI(title="RAG System")
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+
+templates = Jinja2Templates(
+    env=Environment(loader=PackageLoader("rag"), autoescape=True, undefined=StrictUndefined)
+)
 
 
 # Parameterless wrappers: FastAPI would otherwise treat the Settings argument as a request body.
@@ -40,6 +48,11 @@ class QueryRequest(BaseModel):
 
 class IngestRequest(BaseModel):
     urls: list[str]
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def chat_page(request: Request):
+    return templates.TemplateResponse(request, "chat.html", {"llm_model": get_settings().llm_model})
 
 
 @app.get("/health")

@@ -28,3 +28,15 @@ def test_ingest_query_delete(store, embedder, llm, tmp_path, monkeypatch):
         assert c.get("/sources").json() == {}
     finally:
         api.app.dependency_overrides.clear()
+
+
+def test_chat_page():
+    c = TestClient(api.app)
+    r = c.get("/")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    assert 'id="chat-form"' in r.text
+    assert api.get_settings().llm_model in r.text
+    for asset in ("chat.js", "chat.css"):
+        assert f"/static/{asset}" in r.text
+        assert c.get(f"/static/{asset}").status_code == 200

@@ -20,6 +20,7 @@ dependencies = [
   "uvicorn[standard]",
   "pydantic-settings",
   "python-multipart",
+  "jinja2",
 ]
 
 [project.optional-dependencies]
@@ -30,6 +31,9 @@ rag = "rag.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+rag = ["templates/*", "static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
